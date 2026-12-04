@@ -136,7 +136,7 @@ class VotoControl(discord.ui.View):
         self.votos_favor = set()
 
         @discord.ui.button(label="Votar Si", style=discord.ButtonStyle.danger)
-    async def votar_si(self, interaction: discord.Interaction, button: discord.ui.Button):
+        async def votar_si(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not self.miembro_objetivo.voice or not self.miembro_objetivo.voice.channel:
             await interaction.response.send_message("El usuario objetivo ya salio de la llamada.", ephemeral=True)
             return
