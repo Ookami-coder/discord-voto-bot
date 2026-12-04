@@ -219,7 +219,7 @@ async def solicitar_acceso(ctx, *, nombre_o_id_canal: str):
 
 # --- COMANDO PRINCIPAL DE VOTACION MODERADORA ---
 @bot.command(name="voto")
-async def iniciar_voto(ctx, accion: str, miembro: discord.Member, tiempo: int = None, *, argumento: str = None):
+async def iniciar_voto(ctx, accion: str, miembro: discord.Member, *, argumento: str = None):
     accion_limpia = accion.lower()
     if accion_limpia not in ["sacar", "mover", "mutear"]:
         await ctx.send("Accion no valida. Usa: sacar, mover o mutear.")
@@ -230,29 +230,39 @@ async def iniciar_voto(ctx, accion: str, miembro: discord.Member, tiempo: int = 
         return
 
     canal_destino = None
+    tiempo = None
+
     if accion_limpia == "mover":
-        if not argumento: return await ctx.send("Especifica el nombre o ID del canal de voz de destino.")
-        canal_destino = discord.utils.get(ctx.guild.voice_channels, name=argumento)
-        if not canal_destino and argumento.isdigit():
-            canal_destino = ctx.guild.get_channel(int(argumento))
+        if not argumento:
+            await ctx.send("Especifica el nombre o ID del canal de voz de destino.")
+            return
+        arg_limpio = argumento.strip().strip("<#>")
+        if arg_limpio.isdigit():
+            canal_destino = ctx.guild.get_channel(int(arg_limpio))
+        if not canal_destino:
+            canal_destino = discord.utils.find(lambda c: c.name.lower() == argumento.strip().lower(), ctx.guild.voice_channels)
         if not canal_destino:
             await ctx.send(f"No encontre el canal de voz '{argumento}'.")
             return
 
-    if accion_limpia == "mutear" and not tiempo:
-        await ctx.send("Especifica el tiempo en minutos para el muteo.")
-        return
+    if accion_limpia == "mutear":
+        if argumento and argumento.strip().isdigit():
+            tiempo = int(argumento.strip())
+        else:
+            tiempo = 5
 
     usuarios_canal = [m for m in miembro.voice.channel.members if not m.bot]
     votos_necesarios = math.ceil(len(usuarios_canal) / 2)
 
     view = VotoControl(miembro, votos_necesarios, accion_limpia, tiempo_minutos=tiempo, canal_destino=canal_destino)
-    
-    mensaje_texto = f"Votacion Iniciada por {ctx.author.mention}: Desean {accion_limpia} a {miembro.mention}?"
-    if accion_limpia == "mutear" and tiempo: 
-        mensaje_texto += f" por {tiempo} minutos."
-    if canal_destino: 
-        mensaje_texto += f" al canal {canal_destino.mention}."
+
+    mensaje_texto = f"Votacion Iniciada por {ctx.author.mention}: Desean {accion_limpia} a {miembro.mention}"
+    if accion_limpia == "mutear" and tiempo:
+        mensaje_texto += f" por {tiempo} minutos?"
+    elif canal_destino:
+        mensaje_texto += f" al canal {canal_destino.mention}?"
+    else:
+        mensaje_texto += "?"
     mensaje_texto += f"\nSe necesitan {votos_necesarios} votos. Tienen 1 minuto para votar!"
 
     msg = await ctx.send(mensaje_texto, view=view)
