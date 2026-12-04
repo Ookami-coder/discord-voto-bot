@@ -182,7 +182,7 @@ class VotoControl(discord.ui.View):
             else:
                 await interaction.response.edit_message(content=f"Votos para {self.accion} a {self.miembro_objetivo.mention}: {votos_actuales}/{self.votantes_requeridos}")
     
-        async def on_timeout(self):
+            async def on_timeout(self):
         for child in self.children:
             child.disabled = True
         if self.mensaje_ctx:
