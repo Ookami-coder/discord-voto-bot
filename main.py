@@ -100,14 +100,17 @@ class VotoAccesoControl(discord.ui.View):
 
         if votos_actuales >= self.votantes_requeridos:
             self.stop()
-            await interaction.response.edit_message(content=f"Votacion Aprobada! Otorgando permisos y moviendo a {self.miembro_solicitante.mention} al canal {self.canal_privado.mention}.", view=None)
-            
             try:
                 await self.canal_privado.set_permissions(self.miembro_solicitante, connect=True)
                 if self.miembro_solicitante.voice and self.miembro_solicitante.voice.channel:
                     await self.miembro_solicitante.move_to(self.canal_privado)
+                    await interaction.response.edit_message(content=f"Votacion Aprobada! Moviendo a {self.miembro_solicitante.mention} a {self.canal_privado.mention}.", view=None)
+                else:
+                    await interaction.response.edit_message(content=f"Votacion Aprobada! {self.miembro_solicitante.mention} ya tiene permiso para entrar a {self.canal_privado.mention} (conectate manualmente).", view=None)
+            except discord.Forbidden:
+                await interaction.response.edit_message(content="Votacion aprobada, pero **no tengo permisos** para editar el canal o mover miembros.", view=None)
             except Exception as e:
-                print(f"Error al mover u otorgar permisos al usuario permitido: {e}")
+                await interaction.response.edit_message(content=f"Error al otorgar acceso: {e}", view=None)
         else:
             await interaction.response.edit_message(content=f"Solicitud de entrada de {self.miembro_solicitante.mention}.\nVotos a favor: {votos_actuales}/{self.votantes_requeridos}")
 
@@ -132,8 +135,12 @@ class VotoControl(discord.ui.View):
         self.mensaje_ctx = mensaje_ctx
         self.votos_favor = set()
 
-    @discord.ui.button(label="Votar Si", style=discord.ButtonStyle.danger)
+        @discord.ui.button(label="Votar Si", style=discord.ButtonStyle.danger)
     async def votar_si(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self.miembro_objetivo.voice or not self.miembro_objetivo.voice.channel:
+            await interaction.response.send_message("El usuario objetivo ya salio de la llamada.", ephemeral=True)
+            return
+
         if not interaction.user.voice or interaction.user.voice.channel != self.miembro_objetivo.voice.channel:
             await interaction.response.send_message("Debes estar en la misma llamada para votar.", ephemeral=True)
             return
@@ -148,28 +155,30 @@ class VotoControl(discord.ui.View):
         if votos_actuales >= self.votantes_requeridos:
             self.stop()
             detalles = f" por {self.tiempo_minutos} minutos" if self.tiempo_minutos else ""
-            if self.canal_destino: detalles = f" a {self.canal_destino.name}"
-            
-            await interaction.response.edit_message(content=f"Votacion Aprobada! Aplicando {self.accion} a {self.miembro_objetivo.mention}{detalles}.", view=None)
-            
-            if self.accion == "sacar":
-                await self.miembro_objetivo.move_to(None)
-            elif self.accion == "mover" and self.canal_destino:
-                await self.miembro_objetivo.move_to(self.canal_destino)
-            elif self.accion == "mutear" and self.tiempo_minutos:
-                try:
+            if self.canal_destino:
+                detalles = f" a {self.canal_destino.name}"
+
+            try:
+                if self.accion == "sacar":
+                    await self.miembro_objetivo.move_to(None)
+                elif self.accion == "mover" and self.canal_destino:
+                    await self.miembro_objetivo.move_to(self.canal_destino)
+                elif self.accion == "mutear" and self.tiempo_minutos:
                     await self.miembro_objetivo.edit(mute=True)
-                except Exception as e:
-                    print(f"Error al aplicar mute inicial por Discord: {e}")
-                
-                expiracion = datetime.now(timezone.utc) + timedelta(minutes=self.tiempo_minutos)
-                query_mute = """
-                    INSERT INTO muteos (usuario_id, servidor_id, expira_en) 
-                    VALUES (%s, %s, %s) 
-                    ON CONFLICT (usuario_id, servidor_id) 
-                    DO UPDATE SET expira_en = EXCLUDED.expira_en
-                """
-                await asyncio.to_thread(ejecutar_query, query_mute, (self.miembro_objetivo.id, interaction.guild.id, expiracion), commit=True)
+                    expiracion = datetime.now(timezone.utc) + timedelta(minutes=self.tiempo_minutos)
+                    query_mute = """
+                        INSERT INTO muteos (usuario_id, servidor_id, expira_en) 
+                        VALUES (%s, %s, %s) 
+                        ON CONFLICT (usuario_id, servidor_id) 
+                        DO UPDATE SET expira_en = EXCLUDED.expira_en
+                    """
+                    await asyncio.to_thread(ejecutar_query, query_mute, (self.miembro_objetivo.id, interaction.guild.id, expiracion), commit=True)
+
+                await interaction.response.edit_message(content=f"Votacion Aprobada! Se aplico {self.accion} a {self.miembro_objetivo.mention}{detalles}.", view=None)
+            except discord.Forbidden:
+                await interaction.response.edit_message(content=f"Votacion aprobada, pero **no tengo permisos** (o mi rol es inferior) para {self.accion} a {self.miembro_objetivo.mention}.", view=None)
+            except Exception as e:
+                await interaction.response.edit_message(content=f"Error al aplicar {self.accion}: {e}", view=None)
         else:
             await interaction.response.edit_message(content=f"Votos para {self.accion} a {self.miembro_objetivo.mention}: {votos_actuales}/{self.votantes_requeridos}")
 
@@ -272,7 +281,7 @@ async def on_voice_state_update(member, before, after):
         resultado = await asyncio.to_thread(ejecutar_query, query, (member.id, member.guild.id), fetch=True)
 
         if resultado and len(resultado) > 0:
-            fecha_expiracion = resultado
+            fecha_expiracion = resultado[0][0]
             ahora = datetime.now(timezone.utc)
             if fecha_expiracion > ahora:
                 try:
