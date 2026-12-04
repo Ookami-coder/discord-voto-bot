@@ -137,52 +137,52 @@ class VotoControl(discord.ui.View):
 
         @discord.ui.button(label="Votar Si", style=discord.ButtonStyle.danger)
         async def votar_si(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not self.miembro_objetivo.voice or not self.miembro_objetivo.voice.channel:
-            await interaction.response.send_message("El usuario objetivo ya salio de la llamada.", ephemeral=True)
-            return
-
-        if not interaction.user.voice or interaction.user.voice.channel != self.miembro_objetivo.voice.channel:
-            await interaction.response.send_message("Debes estar en la misma llamada para votar.", ephemeral=True)
-            return
-
-        if interaction.user.id in self.votos_favor:
-            await interaction.response.send_message("Ya has votado.", ephemeral=True)
-            return
-
-        self.votos_favor.add(interaction.user.id)
-        votos_actuales = len(self.votos_favor)
-
-        if votos_actuales >= self.votantes_requeridos:
-            self.stop()
-            detalles = f" por {self.tiempo_minutos} minutos" if self.tiempo_minutos else ""
-            if self.canal_destino:
-                detalles = f" a {self.canal_destino.name}"
-
-            try:
-                if self.accion == "sacar":
-                    await self.miembro_objetivo.move_to(None)
-                elif self.accion == "mover" and self.canal_destino:
-                    await self.miembro_objetivo.move_to(self.canal_destino)
-                elif self.accion == "mutear" and self.tiempo_minutos:
-                    await self.miembro_objetivo.edit(mute=True)
-                    expiracion = datetime.now(timezone.utc) + timedelta(minutes=self.tiempo_minutos)
-                    query_mute = """
-                        INSERT INTO muteos (usuario_id, servidor_id, expira_en) 
-                        VALUES (%s, %s, %s) 
-                        ON CONFLICT (usuario_id, servidor_id) 
-                        DO UPDATE SET expira_en = EXCLUDED.expira_en
-                    """
-                    await asyncio.to_thread(ejecutar_query, query_mute, (self.miembro_objetivo.id, interaction.guild.id, expiracion), commit=True)
-
-                await interaction.response.edit_message(content=f"Votacion Aprobada! Se aplico {self.accion} a {self.miembro_objetivo.mention}{detalles}.", view=None)
-            except discord.Forbidden:
-                await interaction.response.edit_message(content=f"Votacion aprobada, pero **no tengo permisos** (o mi rol es inferior) para {self.accion} a {self.miembro_objetivo.mention}.", view=None)
-            except Exception as e:
-                await interaction.response.edit_message(content=f"Error al aplicar {self.accion}: {e}", view=None)
-        else:
-            await interaction.response.edit_message(content=f"Votos para {self.accion} a {self.miembro_objetivo.mention}: {votos_actuales}/{self.votantes_requeridos}")
-
-    async def on_timeout(self):
+            if not self.miembro_objetivo.voice or not self.miembro_objetivo.voice.channel:
+                await interaction.response.send_message("El usuario objetivo ya salio de la llamada.", ephemeral=True)
+                return
+    
+            if not interaction.user.voice or interaction.user.voice.channel != self.miembro_objetivo.voice.channel:
+                await interaction.response.send_message("Debes estar en la misma llamada para votar.", ephemeral=True)
+                return
+    
+            if interaction.user.id in self.votos_favor:
+                await interaction.response.send_message("Ya has votado.", ephemeral=True)
+                return
+    
+            self.votos_favor.add(interaction.user.id)
+            votos_actuales = len(self.votos_favor)
+    
+            if votos_actuales >= self.votantes_requeridos:
+                self.stop()
+                detalles = f" por {self.tiempo_minutos} minutos" if self.tiempo_minutos else ""
+                if self.canal_destino:
+                    detalles = f" a {self.canal_destino.name}"
+    
+                try:
+                    if self.accion == "sacar":
+                        await self.miembro_objetivo.move_to(None)
+                    elif self.accion == "mover" and self.canal_destino:
+                        await self.miembro_objetivo.move_to(self.canal_destino)
+                    elif self.accion == "mutear" and self.tiempo_minutos:
+                        await self.miembro_objetivo.edit(mute=True)
+                        expiracion = datetime.now(timezone.utc) + timedelta(minutes=self.tiempo_minutos)
+                        query_mute = """
+                            INSERT INTO muteos (usuario_id, servidor_id, expira_en) 
+                            VALUES (%s, %s, %s) 
+                            ON CONFLICT (usuario_id, servidor_id) 
+                            DO UPDATE SET expira_en = EXCLUDED.expira_en
+                        """
+                        await asyncio.to_thread(ejecutar_query, query_mute, (self.miembro_objetivo.id, interaction.guild.id, expiracion), commit=True)
+    
+                    await interaction.response.edit_message(content=f"Votacion Aprobada! Se aplico {self.accion} a {self.miembro_objetivo.mention}{detalles}.", view=None)
+                except discord.Forbidden:
+                    await interaction.response.edit_message(content=f"Votacion aprobada, pero **no tengo permisos** (o mi rol es inferior) para {self.accion} a {self.miembro_objetivo.mention}.", view=None)
+                except Exception as e:
+                    await interaction.response.edit_message(content=f"Error al aplicar {self.accion}: {e}", view=None)
+            else:
+                await interaction.response.edit_message(content=f"Votos para {self.accion} a {self.miembro_objetivo.mention}: {votos_actuales}/{self.votantes_requeridos}")
+    
+        async def on_timeout(self):
         for child in self.children:
             child.disabled = True
         if self.mensaje_ctx:
