@@ -57,7 +57,7 @@ async def verificar_muteos_expirados():
         ahora = datetime.now(timezone.utc)
         query_select = "SELECT usuario_id, servidor_id FROM muteos WHERE expira_en <= %s"
         expirados = await asyncio.to_thread(ejecutar_query, query_select, (ahora,), fetch=True)
-
+        
         if expirados:
             for usuario_id, servidor_id in expirados:
                 guild = bot.get_guild(servidor_id)
@@ -69,7 +69,7 @@ async def verificar_muteos_expirados():
                             print(f"Desmuteado automaticamente por tiempo cumplido: {miembro.name}")
                         except Exception as e:
                             print(f"Error desmuteando a {usuario_id}: {e}")
-
+                
                 query_delete = "DELETE FROM muteos WHERE usuario_id = %s AND servidor_id = %s"
                 await asyncio.to_thread(ejecutar_query, query_delete, (usuario_id, servidor_id), commit=True)
     except Exception as e:
@@ -209,7 +209,7 @@ async def solicitar_acceso(ctx, *, nombre_o_id_canal: str):
 
     votos_necesarios = math.ceil(len(usuarios_en_canal) / 2)
     view = VotoAccesoControl(miembro_solicitante=ctx.author, canal_privado=canal, votantes_requeridos=votos_necesarios)
-
+    
     mensaje_texto = (
         f"Solicitud de Entrada: {ctx.author.mention} quiere unirse a {canal.mention}.\n"
         f"Necesita {votos_necesarios} votos de la llamada. Tienen 1 minuto!"
@@ -219,7 +219,6 @@ async def solicitar_acceso(ctx, *, nombre_o_id_canal: str):
 
 # --- COMANDO PRINCIPAL DE VOTACION MODERADORA ---
 @bot.command(name="voto")
-async def iniciar_voto(ctx, accion: str, miembro: discord.Member, tiempo: int = None, *, argumento: str = None):
 async def iniciar_voto(ctx, accion: str, miembro: discord.Member, *, argumento: str = None):
     accion_limpia = accion.lower()
     if accion_limpia not in ["sacar", "mover", "mutear"]:
@@ -234,10 +233,6 @@ async def iniciar_voto(ctx, accion: str, miembro: discord.Member, *, argumento: 
     tiempo = None
 
     if accion_limpia == "mover":
-        if not argumento: return await ctx.send("Especifica el nombre o ID del canal de voz de destino.")
-        canal_destino = discord.utils.get(ctx.guild.voice_channels, name=argumento)
-        if not canal_destino and argumento.isdigit():
-            canal_destino = ctx.guild.get_channel(int(argumento))
         if not argumento:
             await ctx.send("Especifica el nombre o ID del canal de voz de destino.")
             return
@@ -250,9 +245,6 @@ async def iniciar_voto(ctx, accion: str, miembro: discord.Member, *, argumento: 
             await ctx.send(f"No encontre el canal de voz '{argumento}'.")
             return
 
-    if accion_limpia == "mutear" and not tiempo:
-        await ctx.send("Especifica el tiempo en minutos para el muteo.")
-        return
     if accion_limpia == "mutear":
         if argumento and argumento.strip().isdigit():
             tiempo = int(argumento.strip())
@@ -263,12 +255,6 @@ async def iniciar_voto(ctx, accion: str, miembro: discord.Member, *, argumento: 
     votos_necesarios = math.ceil(len(usuarios_canal) / 2)
 
     view = VotoControl(miembro, votos_necesarios, accion_limpia, tiempo_minutos=tiempo, canal_destino=canal_destino)
-    
-    mensaje_texto = f"Votacion Iniciada por {ctx.author.mention}: Desean {accion_limpia} a {miembro.mention}?"
-    if accion_limpia == "mutear" and tiempo: 
-        mensaje_texto += f" por {tiempo} minutos."
-    if canal_destino: 
-        mensaje_texto += f" al canal {canal_destino.mention}."
 
     mensaje_texto = f"Votacion Iniciada por {ctx.author.mention}: Desean {accion_limpia} a {miembro.mention}"
     if accion_limpia == "mutear" and tiempo:
@@ -353,4 +339,4 @@ if __name__ == "__main__":
     puerto = int(os.getenv("PORT", 10000))
     print(f"Iniciando Uvicorn en el puerto {puerto}...")
     uvicorn.run(app, host="0.0.0.0", port=puerto, reload=False)
-~
+
